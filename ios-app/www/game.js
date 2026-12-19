@@ -37,12 +37,34 @@ let tutorialReplay = false;
 let invalidFx = null;
 let invalidHintUntil = 0;
 
+let lastActionAt = 0;
+let idleNudge = false;
+const IDLE_NUDGE_MS = 8000;
+
+function notePlayerAction() {
+  lastActionAt = performance.now();
+  if (idleNudge) { idleNudge = false; syncHUD(); }
+}
+
 function getTutorialMove() {
-  if (!tutorialActive || !state || state.won || state.lost) return null;
-  if (state.moves >= 2) return null;
+  if (!state || state.won || state.lost || mode !== 'game') return null;
+  const guided = tutorialActive && state.moves < 2;
+  if (!guided && !idleNudge) return null;
   const bm = findBestMove(state);
   return bm && state.tray[bm.slot] ? bm : null;
 }
+
+// Idle nudge: if the player pauses, gently re-spotlight a strong move.
+setInterval(() => {
+  if (mode !== 'game' || !state || state.won || state.lost || drag || idleNudge) return;
+  if (!shopModal.classList.contains('hidden') || !settingsModal.classList.contains('hidden')) return;
+  const help = document.getElementById('helpModal');
+  if (help && !help.classList.contains('hidden')) return;
+  if (performance.now() - lastActionAt >= IDLE_NUDGE_MS) {
+    idleNudge = true;
+    syncHUD();
+  }
+}, 1000);
 
 function showInvalidFeedback(msg, cell, pt) {
   const now = performance.now();
@@ -1055,18 +1077,28 @@ function syncHUD() {
   }
   el.onboardingBanner.classList.remove('invalid-hint', 'tutorial-cue');
   const tm = getTutorialMove();
+  const earlyTip = !state.config.isDaily && state.moves <= 1 && (state.config.level === 2 || state.config.level === 3);
   if (tm) {
     el.onboardingBanner.classList.remove('hidden');
     el.onboardingBanner.classList.add('tutorial-cue');
-    el.onboardingText.textContent = state.moves === 0
-      ? 'Drag the glowing stack here'
-      : 'Great! Place another glowing stack';
+    if (tutorialActive && state.moves < 2) {
+      el.onboardingText.textContent = state.moves === 0
+        ? 'Drag the glowing stack here'
+        : 'Great! Place another glowing stack';
+    } else {
+      el.onboardingText.textContent = 'Try the glowing stack and socket';
+    }
   } else if (armedBooster === 'hammer') {
     el.onboardingBanner.classList.remove('hidden');
     el.onboardingText.textContent = 'SMASH ARMED: Tap any stack or Slag Tile to shatter it!';
-  } else if (state.config.level === 2 && state.moves === 0 && !state.config.isDaily) {
+  } else if (earlyTip && state.config.level === 2) {
     el.onboardingBanner.classList.remove('hidden');
-    el.onboardingText.textContent = 'Merge beside Slag to temper its crust!';
+    el.onboardingBanner.classList.add('tutorial-cue');
+    el.onboardingText.textContent = 'Merge beside Slag to crack it';
+  } else if (earlyTip && state.config.level === 3) {
+    el.onboardingBanner.classList.remove('hidden');
+    el.onboardingBanner.classList.add('tutorial-cue');
+    el.onboardingText.textContent = 'Fill the Anvil meter to slam';
   } else {
     el.onboardingBanner.classList.add('hidden');
   }
@@ -1084,6 +1116,8 @@ function startLevel(levelNum, isDaily = false) {
   invalidHintUntil = 0;
   tutorialActive = !isDaily && cfg.level === 1 && (!isTutorialSeen() || tutorialReplay);
   tutorialReplay = false;
+  idleNudge = false;
+  lastActionAt = performance.now();
   mode = 'game';
 
   homeScreen.classList.remove('active');
@@ -1152,6 +1186,8 @@ function commitPlacement(slotIndex, cellKey) {
   }
   selectedTraySlot = -1;
   invalidHintUntil = 0;
+  idleNudge = false;
+  lastActionAt = performance.now();
   if (tutorialActive && (state.moves >= 2 || state.won)) {
     tutorialActive = false;
     markTutorialSeen();
@@ -1173,6 +1209,7 @@ function canvasPoint(e) {
 
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'game' || !state || state.won || state.lost) return;
+  notePlayerAction();
   const pt = canvasPoint(e);
 
   // If Hammer Smash booster is armed, tap a stack or slag tile to smash it
@@ -1489,8 +1526,9 @@ el.resultPrimaryBtn.addEventListener('click', async () => {
     return;
   }
   resultModal.classList.add('hidden');
-  if (state && Ads.onLevelComplete(state.config.level)) { await Ads.showInterstitial(); }
+  const showAd = !!(state && Ads.onLevelComplete(state.config.level));
   startLevel(progress.level, false);
+  if (showAd) Ads.showInterstitial().catch(() => {});
 });
 
 el.resultSecondaryBtn.addEventListener('click', () => {
@@ -1504,6 +1542,8 @@ el.resultSecondaryBtn.addEventListener('click', () => {
 window.__HEXA_QA__ = {
   startLevel: (lvl, daily = false) => startLevel(lvl, daily),
   getState: () => state,
+  getIdleNudge: () => idleNudge,
+  getBanner: () => ({ visible: !el.onboardingBanner.classList.contains('hidden'), text: el.onboardingText.textContent }),
   getTutorial: () => {
     const tm = getTutorialMove();
     const base = { bannerVisible: !el.onboardingBanner.classList.contains('hidden'), text: el.onboardingText.textContent, cue: el.onboardingBanner.classList.contains('tutorial-cue') };

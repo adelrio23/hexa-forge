@@ -160,6 +160,22 @@ async function runBlind(label, width, height, scale) {
   const t2 = await page.evaluate(() => window.__HEXA_QA__.getTutorial());
   check(label + ' returning player not nagged', !t2.active, t2);
 
+
+  // Level 2-3 early tips, idle nudge, instant Next Level
+  for (const lv of [2, 3]) {
+    await page.evaluate((n) => window.__HEXA_QA__.startLevel(n, false), lv);
+    await page.waitForTimeout(300);
+    const b = await page.evaluate(() => window.__HEXA_QA__.getBanner());
+    const wc = b.text.trim().split(/\s+/).length;
+    check(label + ' level ' + lv + ' early tip visible (4-7 words)', b.visible && wc >= 4 && wc <= 7, b);
+    await page.screenshot({ path: join(SHOTS, label + '-1' + lv + '-level' + lv + '-tip.png') });
+  }
+  await page.evaluate(() => window.__HEXA_QA__.startLevel(4, false));
+  await page.waitForTimeout(11000);
+  const idle = await page.evaluate(() => ({ idle: window.__HEXA_QA__.getIdleNudge(), b: window.__HEXA_QA__.getBanner() }));
+  check(label + ' idle nudge after pause', idle.idle && idle.b.visible, idle);
+  await page.screenshot({ path: join(SHOTS, label + '-14-idle-nudge.png') });
+
   await ctx.close();
 }
 

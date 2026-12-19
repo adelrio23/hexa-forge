@@ -1,0 +1,5 @@
+node_modules/
+ios-app/node_modules/
+ios-app/ios/App/App/config.xml
+ios-app/ios/App/CapApp-SPM/symlinks/
+.DS_Store

@@ -67,6 +67,12 @@ html, body {
   opacity: 1;
 }
 
+/* Inactive screens must never intercept canvas taps (home-hero is pointer-events:auto) */
+.screen:not(.active),
+.screen:not(.active) * {
+  pointer-events: none !important;
+}
+
 .hidden {
   display: none !important;
 }
@@ -774,4 +780,45 @@ html, body {
   .hud-bottom { max-width: 520px; gap: 14px; }
   .booster-btn { padding: 12px 10px 10px; }
   .modal-card { max-width: 500px; }
+}
+
+/* How to Play button + modal */
+.help-btn { border-color: rgba(255, 193, 69, 0.5); }
+.help-card { gap: 6px; max-width: 420px; }
+.help-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 14px; }
+.help-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 12px; border-radius: 14px;
+  background: linear-gradient(180deg, #322443 0%, #1F162C 100%);
+  border: 1.5px solid rgba(255, 193, 69, 0.28);
+  font-size: 15px; font-weight: 600; color: #FFF4DC;
+}
+.help-num {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #FFD260, #E06D0D); color: #240B02; font-weight: 700;
+}
+.help-card .btn-primary { font-size: 18px; padding: 13px 18px; }
+
+.onboarding-banner.tutorial-cue {
+  background: linear-gradient(180deg, #5A2A12, #2E1208);
+  border: 1.5px solid #FFE08A;
+  color: #FFF2C8;
+  font-size: 14px;
+  box-shadow: 0 0 18px rgba(255, 150, 40, 0.45), 0 4px 12px rgba(0,0,0,0.35);
+}
+
+@keyframes hfInvalidShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+.onboarding-banner.invalid-hint {
+  background: linear-gradient(180deg, #5A1E22, #2A0D12);
+  border: 1.5px solid #FF8A7A;
+  color: #FFE2DC;
+  font-size: 14px;
+  animation: hfInvalidShake 0.42s ease;
 }

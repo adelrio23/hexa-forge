@@ -23,6 +23,43 @@ import { Ads } from './ads.js';
 import * as IAP from './iap.js';
 
 const SAVE_KEY = 'hexaforge_progress_v1';
+const TUTORIAL_KEY = 'hexaforge_tutorial_seen_v1';
+
+function isTutorialSeen() {
+  try { return localStorage.getItem(TUTORIAL_KEY) === '1'; } catch { return false; }
+}
+function markTutorialSeen() {
+  try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch {}
+}
+
+let tutorialActive = false;
+let tutorialReplay = false;
+let invalidFx = null;
+let invalidHintUntil = 0;
+
+function getTutorialMove() {
+  if (!tutorialActive || !state || state.won || state.lost) return null;
+  if (state.moves >= 2) return null;
+  const bm = findBestMove(state);
+  return bm && state.tray[bm.slot] ? bm : null;
+}
+
+function showInvalidFeedback(msg, cell, pt) {
+  const now = performance.now();
+  let x = pt ? pt.x : layout.boardCx;
+  let y = pt ? pt.y : layout.boardCy;
+  if (cell) { const pos = axialToScreen(cell.q, cell.r); x = pos.x; y = pos.y; }
+  invalidFx = { key: cell ? cell.key : null, x, y, start: now, until: now + 650 };
+  invalidHintUntil = now + 1900;
+  el.onboardingText.textContent = msg;
+  el.onboardingBanner.classList.remove('hidden', 'tutorial-cue');
+  el.onboardingBanner.classList.remove('invalid-hint');
+  void el.onboardingBanner.offsetWidth;
+  el.onboardingBanner.classList.add('invalid-hint');
+  Audio.playError();
+  triggerShake(4, 0.18);
+  setTimeout(() => { if (performance.now() >= invalidHintUntil - 5) syncHUD(); }, 1950);
+}
 
 function loadProgress() {
   try {
@@ -665,11 +702,8 @@ function drawBoardAndTray() {
   ctx.restore();
 
   // Optional Level 1 onboarding highlight on the best socket
-  let hintKey = null;
-  if (state.config.level === 1 && state.moves === 0 && !drag) {
-    const bm = findBestMove(state);
-    if (bm) hintKey = bm.key;
-  }
+  const tutMove = !drag ? getTutorialMove() : null;
+  const hintKey = tutMove ? tutMove.key : null;
 
   // Sort cells back-to-front by screen y for true 3D occlusion
   const sortedCells = Array.from(state.cells.values()).sort((a, b) => (a.r - b.r) || (a.q - b.q));
@@ -735,7 +769,20 @@ function drawBoardAndTray() {
     const isDraggingThis = drag && drag.slot === i;
 
     // Recessed slot pedestal
-    drawForgedSocket(slot.x, slot.y + 10, trayHexR * 0.92, layout.yScale, isSelected ? 0.9 : 0);
+    const tutSlot = tutMove && tutMove.slot === i && !isDraggingThis;
+    drawForgedSocket(slot.x, slot.y + 10, trayHexR * 0.92, layout.yScale, isSelected ? 0.9 : tutSlot ? 0.55 + 0.35 * Math.sin(timeSec * 4.2) : 0);
+    if (tutSlot && stack && stack.length) {
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 4.2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 226, 130, ' + (0.55 + 0.4 * pulse) + ')';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#FF9A2A';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.ellipse(slot.x, slot.y + 4, trayHexR * (1.25 + 0.06 * pulse), trayHexR * (1.25 + 0.06 * pulse) * layout.yScale + trayHexR * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (stack && stack.length && !isDraggingThis) {
       const bob = isSelected ? -6 + Math.sin(timeSec * 6) * 2.5 : 0;
@@ -817,6 +864,94 @@ function drawBoardAndTray() {
   if (drag && state.tray[drag.slot]) {
     const liftY = drag.y - 46;
     drawIngotStack(drag.x, liftY, layout.hexR * 0.96, layout.yScale, layout.ingotH, state.tray[drag.slot], true, true);
+  }
+
+  // 9b) Guided tutorial: pulsing target ring + animated forged pointer travelling tray -> socket
+  if (tutMove && !drag) {
+    const tc = state.cells.get(tutMove.key);
+    if (tc) {
+      const tp = axialToScreen(tc.q, tc.r);
+      const src = layout.traySlots[tutMove.slot];
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 4.2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 226, 130, ' + (0.6 + 0.4 * pulse) + ')';
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = '#FF9A2A';
+      ctx.shadowBlur = 18;
+      tracePoly(hexVerts(tp.x, tp.y, layout.hexR * (1.02 + 0.05 * pulse), layout.yScale));
+      ctx.stroke();
+      ctx.restore();
+
+      const x1 = src.x, y1 = src.y - trayHexR * 1.6;
+      const x2 = tp.x, y2 = tp.y - layout.hexR * 0.55;
+      const cyc = (timeSec % 2.0) / 2.0;
+      const u = Math.min(1, cyc / 0.78);
+      const e = u * u * (3 - 2 * u);
+      const px = x1 + (x2 - x1) * e;
+      const py = y1 + (y2 - y1) * e - Math.sin(e * Math.PI) * 28;
+      const fade = cyc > 0.78 ? Math.max(0, 1 - (cyc - 0.78) / 0.22) : 1;
+
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.setLineDash([5, 9]);
+      ctx.strokeStyle = '#FFE6A0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 40, x2, y2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(px, py);
+      ctx.shadowColor = '#FF7A1A';
+      ctx.shadowBlur = 18;
+      const rg = ctx.createRadialGradient(-5, -6, 2, 0, 0, 17);
+      rg.addColorStop(0, '#FFF6C8');
+      rg.addColorStop(0.55, '#FFB830');
+      rg.addColorStop(1, '#D2600C');
+      ctx.fillStyle = rg;
+      ctx.strokeStyle = '#5A2304';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3A1604';
+      ctx.beginPath();
+      ctx.moveTo(-7, -4);
+      ctx.lineTo(7, -4);
+      ctx.lineTo(0, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 9c) Invalid-tap marker
+  if (invalidFx) {
+    const now = performance.now();
+    if (now > invalidFx.until) {
+      invalidFx = null;
+    } else {
+      const u = (now - invalidFx.start) / (invalidFx.until - invalidFx.start);
+      const sx = Math.sin(u * Math.PI * 6) * (1 - u) * 7;
+      ctx.save();
+      ctx.globalAlpha = 1 - u;
+      ctx.strokeStyle = '#FF6A5A';
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = '#FF3A2A';
+      ctx.shadowBlur = 14;
+      if (invalidFx.key) {
+        tracePoly(hexVerts(invalidFx.x + sx, invalidFx.y, layout.hexR * 0.98, layout.yScale));
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(invalidFx.x + sx, invalidFx.y, layout.hexR * 0.8, layout.hexR * 0.8 * layout.yScale, 0, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // 10) Draw Floating Forge Score / Combo Popups
@@ -914,15 +1049,24 @@ function syncHUD() {
   el.hudHammerBar.style.width = `${hPct}%`;
   el.anvilWaveBtn.classList.toggle('ready', hPct >= 100);
 
-  if (state.config.level === 1 && state.moves === 0) {
+  if (performance.now() < invalidHintUntil) {
+    el.boosterHammerBtn.classList.toggle('armed', armedBooster === 'hammer');
+    return;
+  }
+  el.onboardingBanner.classList.remove('invalid-hint', 'tutorial-cue');
+  const tm = getTutorialMove();
+  if (tm) {
     el.onboardingBanner.classList.remove('hidden');
-    el.onboardingText.textContent = 'Drag a hex stack onto the glowing socket — 10+ matching ingots forge-merge!';
-  } else if (state.config.level === 2 && state.moves === 0) {
-    el.onboardingBanner.classList.remove('hidden');
-    el.onboardingText.textContent = 'Merge 10+ ingots beside a Slag Tile to temper & shatter its crust!';
+    el.onboardingBanner.classList.add('tutorial-cue');
+    el.onboardingText.textContent = state.moves === 0
+      ? 'Drag the glowing stack here'
+      : 'Great! Place another glowing stack';
   } else if (armedBooster === 'hammer') {
     el.onboardingBanner.classList.remove('hidden');
     el.onboardingText.textContent = 'SMASH ARMED: Tap any stack or Slag Tile to shatter it!';
+  } else if (state.config.level === 2 && state.moves === 0 && !state.config.isDaily) {
+    el.onboardingBanner.classList.remove('hidden');
+    el.onboardingText.textContent = 'Merge beside Slag to temper its crust!';
   } else {
     el.onboardingBanner.classList.add('hidden');
   }
@@ -936,6 +1080,10 @@ function startLevel(levelNum, isDaily = false) {
   armedBooster = null;
   selectedTraySlot = -1;
   drag = null;
+  invalidFx = null;
+  invalidHintUntil = 0;
+  tutorialActive = !isDaily && cfg.level === 1 && (!isTutorialSeen() || tutorialReplay);
+  tutorialReplay = false;
   mode = 'game';
 
   homeScreen.classList.remove('active');
@@ -1003,6 +1151,11 @@ function commitPlacement(slotIndex, cellKey) {
     return false;
   }
   selectedTraySlot = -1;
+  invalidHintUntil = 0;
+  if (tutorialActive && (state.moves >= 2 || state.won)) {
+    tutorialActive = false;
+    markTutorialSeen();
+  }
   playEvents(res.events);
   syncHUD();
   checkEndState();
@@ -1061,12 +1214,24 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Tap-to-place if a tray slot was already selected
+  if (slot !== -1 && !state.tray[slot]) {
+    showInvalidFeedback('That tray slot is empty', null, pt);
+    return;
+  }
+
+  const cell = hitTestCell(pt.x, pt.y);
   if (selectedTraySlot !== -1 && state.tray[selectedTraySlot]) {
-    const cell = hitTestCell(pt.x, pt.y);
     if (cell && canPlaceAt(state, cell.key)) {
       commitPlacement(selectedTraySlot, cell.key);
+      return;
     }
+    if (cell) {
+      showInvalidFeedback(cell.slag > 0 ? 'Slag is locked: merge beside it' : 'Socket occupied: pick an empty one', cell, pt);
+      return;
+    }
+  } else if (cell) {
+    showInvalidFeedback('Pick a tray stack first', cell, pt);
+    return;
   }
 });
 
@@ -1087,6 +1252,16 @@ canvas.addEventListener('pointerup', (e) => {
   try { canvas.releasePointerCapture(e.pointerId); } catch {}
   if (d.moved && d.hoverKey) {
     commitPlacement(d.slot, d.hoverKey);
+    return;
+  }
+  if (d.moved) {
+    const pt = canvasPoint(e);
+    const cell = hitTestCell(pt.x, pt.y - 46) || hitTestCell(pt.x, pt.y);
+    if (cell && !canPlaceAt(state, cell.key)) {
+      showInvalidFeedback(cell.slag > 0 ? 'Slag is locked: merge beside it' : 'Socket occupied: pick an empty one', cell, pt);
+    } else {
+      showInvalidFeedback('Drop onto a glowing empty socket', cell, pt);
+    }
   }
 });
 
@@ -1187,6 +1362,16 @@ document.getElementById('homeSettingsBtn').addEventListener('click', openSetting
 document.getElementById('hudSettingsBtn').addEventListener('click', openSettings);
 document.getElementById('closeShopBtn').addEventListener('click', () => shopModal.classList.add('hidden'));
 document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
+const helpModal = document.getElementById('helpModal');
+document.getElementById('hudHelpBtn').addEventListener('click', () => helpModal.classList.remove('hidden'));
+document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.add('hidden'));
+document.getElementById('helpGotItBtn').addEventListener('click', () => {
+  helpModal.classList.add('hidden');
+  if (state && mode === 'game' && !state.config.isDaily && state.config.level === 1 && state.moves < 2 && !state.won) {
+    tutorialActive = true;
+    syncHUD();
+  }
+});
 
 document.getElementById('backHomeBtn').addEventListener('click', () => {
   mode = 'home';
@@ -1319,6 +1504,37 @@ el.resultSecondaryBtn.addEventListener('click', () => {
 window.__HEXA_QA__ = {
   startLevel: (lvl, daily = false) => startLevel(lvl, daily),
   getState: () => state,
+  getTutorial: () => {
+    const tm = getTutorialMove();
+    const base = { bannerVisible: !el.onboardingBanner.classList.contains('hidden'), text: el.onboardingText.textContent, cue: el.onboardingBanner.classList.contains('tutorial-cue') };
+    if (!tm) return { active: false, ...base };
+    const tc = state.cells.get(tm.key);
+    const tp = axialToScreen(tc.q, tc.r);
+    const s = layout.traySlots[tm.slot];
+    return { active: true, slot: tm.slot, key: tm.key, tray: { x: s.x, y: s.y }, target: { x: tp.x, y: tp.y }, ...base };
+  },
+  getBoardInfo: () => {
+    if (!state) return null;
+    const bm = findBestMove(state);
+    const cells = Array.from(state.cells.values()).map((c) => {
+      const p = axialToScreen(c.q, c.r);
+      return { key: c.key, x: p.x, y: p.y, empty: canPlaceAt(state, c.key), occupied: c.stack.length > 0, slag: c.slag > 0 };
+    });
+    let best = null;
+    if (bm) {
+      const c = state.cells.get(bm.key); const p = axialToScreen(c.q, c.r);
+      best = { slot: bm.slot, key: bm.key, tray: { x: layout.traySlots[bm.slot].x, y: layout.traySlots[bm.slot].y }, target: { x: p.x, y: p.y } };
+    }
+    return {
+      best, cells,
+      tray: state.tray.map((s, i) => ({ filled: !!(s && s.length), x: layout.traySlots[i].x, y: layout.traySlots[i].y })),
+      moves: state.moves, won: state.won, lost: state.lost, level: state.config.level, score: state.score,
+      hammerCharge: state.hammerCharge,
+      invalidVisible: !!invalidFx || performance.now() < invalidHintUntil,
+      bannerText: el.onboardingText.textContent,
+      invalidHint: el.onboardingBanner.classList.contains('invalid-hint'),
+    };
+  },
   playBestMove: () => {
     if (!state) return false;
     const bm = findBestMove(state);

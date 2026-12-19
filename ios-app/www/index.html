@@ -143,6 +143,9 @@
               <span id="hudCoins">150</span>
               <span class="pill-plus">+</span>
             </button>
+            <button id="hudHelpBtn" class="icon-btn help-btn" type="button" aria-label="How to Play">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="url(#hfGold)" stroke="#6B2B05" stroke-width="1.2" d="M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6Zm0 13.9a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm1.5-5.2c-.7.45-.8.75-.8 1.3h-1.9c0-1.3.45-2.05 1.4-2.65.7-.45 1-.8 1-1.35 0-.65-.55-1.1-1.3-1.1-.8 0-1.35.45-1.5 1.25l-1.9-.4C9 6.9 10.2 6 12 6c1.9 0 3.2 1.1 3.2 2.8 0 1.25-.6 2.15-1.7 3.1Z"/></svg>
+            </button>
             <button id="hudSettingsBtn" class="icon-btn" type="button" aria-label="Settings">
               <svg class="ic" viewBox="0 0 24 24"><path fill="url(#hfSteel)" d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm9.1 4.6-1.9.7a7.5 7.5 0 0 1-.8 1.9l.9 1.8a1 1 0 0 1-.2 1.2l-1.4 1.4a1 1 0 0 1-1.2.2l-1.8-.9a7.5 7.5 0 0 1-1.9.8l-.7 1.9a1 1 0 0 1-.9.7h-2a1 1 0 0 1-.9-.7l-.7-1.9a7.5 7.5 0 0 1-1.9-.8l-1.8.9a1 1 0 0 1-1.2-.2l-1.4-1.4a1 1 0 0 1-.2-1.2l.9-1.8a7.5 7.5 0 0 1-.8-1.9l-1.9-.7a1 1 0 0 1-.7-.9v-2a1 1 0 0 1 .7-.9l1.9-.7a7.5 7.5 0 0 1 .8-1.9l-.9-1.8a1 1 0 0 1 .2-1.2l1.4-1.4a1 1 0 0 1 1.2-.2l1.8.9a7.5 7.5 0 0 1 1.9-.8l.7-1.9a1 1 0 0 1 .9-.7h2a1 1 0 0 1 .9.7l.7 1.9a7.5 7.5 0 0 1 1.9.8l1.8-.9a1 1 0 0 1 1.2.2l1.4 1.4a1 1 0 0 1 .2 1.2l-.9 1.8a7.5 7.5 0 0 1 .8 1.9l1.9.7a1 1 0 0 1 .7.9v2a1 1 0 0 1-.7.9Z"/></svg>
             </button>
@@ -192,7 +195,7 @@
         </div>
 
         <div id="onboardingBanner" class="onboarding-banner hidden">
-          <span id="onboardingText">Drag a hex stack onto a glowing socket — 10+ matching ingots forge-merge!</span>
+          <span id="onboardingText">Drag the glowing stack here</span>
         </div>
       </header>
 
@@ -300,6 +303,26 @@
           </button>
           <button id="resultSecondaryBtn" class="btn-ghost hidden" type="button">Restart Level</button>
         </div>
+      </div>
+    </div>
+
+
+    <!-- HOW TO PLAY MODAL -->
+    <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="How to Play">
+      <div class="modal-card help-card">
+        <div class="modal-head">
+          <h2>HOW TO PLAY</h2>
+          <button id="closeHelpBtn" class="icon-btn sm" type="button" aria-label="Close">
+            <svg class="ic" viewBox="0 0 24 24"><path fill="url(#hfSteel)" d="M6.4 5a1.2 1.2 0 0 1 1.7 0L12 8.9 15.9 5a1.2 1.2 0 1 1 1.7 1.7L13.7 10.6l3.9 3.9a1.2 1.2 0 1 1-1.7 1.7L12 12.3l-3.9 3.9a1.2 1.2 0 1 1-1.7-1.7l3.9-3.9-3.9-3.9a1.2 1.2 0 0 1 0-1.7Z"/></svg>
+          </button>
+        </div>
+        <div class="help-list">
+          <div class="help-row"><span class="help-num">1</span><span>Drag tray stacks onto empty sockets.</span></div>
+          <div class="help-row"><span class="help-num">2</span><span>Matching neighbors flip together and stack up.</span></div>
+          <div class="help-row"><span class="help-num">3</span><span>Stack 10+ to forge-merge and temper Slag.</span></div>
+          <div class="help-row"><span class="help-num">4</span><span>Fill the Anvil meter to slam a clear wave.</span></div>
+        </div>
+        <button id="helpGotItBtn" class="btn-primary" type="button"><span class="btn-shine"></span><span>GOT IT</span></button>
       </div>
     </div>
 
